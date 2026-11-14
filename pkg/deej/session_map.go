@@ -23,11 +23,11 @@ type sessionMap struct {
 
 	sessionFinder SessionFinder
 
-	lastSessionRefresh time.Time
-	unmappedSessions   []Session
+	lastSessionRefresh   time.Time
+	unmappedSessions     []Session
 	lockedCurrentSliders map[int]time.Time
-	lastCurrentTargets []string
-	currentTargetKey   string
+	lastCurrentTargets   []string
+	currentTargetKey     string
 
 	currentWindow win.HWND
 }
@@ -69,14 +69,14 @@ func newSessionMap(deej *Deej, logger *zap.SugaredLogger, sessionFinder SessionF
 	logger = logger.Named("sessions")
 
 	m := &sessionMap{
-		deej:               deej,
-		logger:             logger,
-		m:                  make(map[string][]Session),
+		deej:                 deej,
+		logger:               logger,
+		m:                    make(map[string][]Session),
 		lockedCurrentSliders: make(map[int]time.Time),
-		lastCurrentTargets: []string{},
-		currentTargetKey:   "",
-		lock:               &sync.Mutex{},
-		sessionFinder:      sessionFinder,
+		lastCurrentTargets:   []string{},
+		currentTargetKey:     "",
+		lock:                 &sync.Mutex{},
+		sessionFinder:        sessionFinder,
 	}
 
 	logger.Debug("Created session map instance")
@@ -407,9 +407,9 @@ func (m *sessionMap) filterCurrentWindowTargetsForSlider(sliderID int, targets [
 			continue
 		}
 		/*
-		if !m.targetHasAudioSession(target) {
-			continue
-		}
+			if !m.targetHasAudioSession(target) {
+				continue
+			}
 		*/
 
 		filteredTargets = append(filteredTargets, target)

@@ -13,6 +13,14 @@ This release ______
 - Verify that your config has the correct COM port for your Arduino board
 - Launch `deej.exe`. You can always edit the config while deej is running
 
+**Update Instructions** if you have a previous version of Deej-WSMM installed
+
+- Download `deej.exe` and place it in the directory you had the previous version
+- Overwite the old file when prompted
+- You don't need to replace you're config.yaml file, but the following options have been added:
+  -this
+  -that
+
 > _Tip:_ `deej-debug.exe` is a version with a console window that displays additional logs.
 
 Enjoy!

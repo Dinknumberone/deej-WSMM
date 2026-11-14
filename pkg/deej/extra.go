@@ -1,6 +1,7 @@
 package deej
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -12,17 +13,14 @@ import (
 
 const (
 	currentWindowUpdaterQuickCheckInterval = 200 * time.Millisecond
-	currentWindowUpdaterFullCheckInterval  = 5 * time.Second
-
-
+	currentWindowUpdaterFullCheckInterval  = 10 * time.Second
 )
 
 func newExtraUtils(d *Deej) {
 
 	go setCurrentWindowEventHook(d)
 
-	go periodicCurrentWindowCheck(d)
-
+	//go periodicCurrentWindowCheck(d)
 
 	//computerStatisticUpdater(d)
 }
@@ -225,39 +223,39 @@ func handleSpecialButtonCommand(d *Deej, command buttonCommand, stateProvided bo
 }
 
 func setCurrentWindowEventHook(d *Deej) {
-	
-		callback := win.WINEVENTPROC(func(
-			hWinEventHook win.HWINEVENTHOOK,
-			event uint32,
-			hwnd win.HWND,
-			idObject int32,
-			idChild int32,
-			idEventThread uint32,
-			dwmsEventTime uint32,
-		) uintptr {
-			onCurrentWindowChange(hwnd, d)
-			return 0
-		})
 
-		hook, _ := win.SetWinEventHook(
-			win.EVENT_SYSTEM_FOREGROUND,
-			win.EVENT_SYSTEM_FOREGROUND,
-			0,
-			callback,
-			0,
-			0,
-			win.WINEVENT_OUTOFCONTEXT,
-		)
+	callback := win.WINEVENTPROC(func(
+		hWinEventHook win.HWINEVENTHOOK,
+		event uint32,
+		hwnd win.HWND,
+		idObject int32,
+		idChild int32,
+		idEventThread uint32,
+		dwmsEventTime uint32,
+	) uintptr {
+		onCurrentWindowChange(hwnd, d)
+		return 0
+	})
 
-		defer win.UnhookWinEvent(hook)
-		
-		var msg win.MSG
-		for win.GetMessage(&msg, 0, 0, 0) != 0 {
-			win.TranslateMessage(&msg)
-			win.DispatchMessage(&msg)
-		}
+	hook, _ := win.SetWinEventHook(
+		win.EVENT_SYSTEM_FOREGROUND,
+		win.EVENT_SYSTEM_FOREGROUND,
+		0,
+		callback,
+		0,
+		0,
+		win.WINEVENT_OUTOFCONTEXT,
+	)
 
-		_ = unsafe.Pointer(nil)
+	defer win.UnhookWinEvent(hook)
+
+	var msg win.MSG
+	for win.GetMessage(&msg, 0, 0, 0) != 0 {
+		win.TranslateMessage(&msg)
+		win.DispatchMessage(&msg)
+	}
+
+	_ = unsafe.Pointer(nil)
 }
 
 func periodicCurrentWindowCheck(d *Deej) {
@@ -270,29 +268,23 @@ func periodicCurrentWindowCheck(d *Deej) {
 	}
 }
 
-
 func onCurrentWindowChange(hwnd win.HWND, d *Deej) {
-	time.Sleep(30 * time.Millisecond) 
-
-	if (d.sessions.currentWindow == hwnd) {
-		return
-	}
+	time.Sleep(30 * time.Millisecond)
 
 	currentSliderID := d.sessions.currentSliderIDs()[0]
-	registeredCurrentTarget := d.sessions.currentTargetStatus()
+	//registeredCurrentTarget := d.sessions.currentTargetStatus()
 	resolvedTargets := d.sessions.resolveCurrentWindowTarget(currentSliderID, true)
 
 	if len(resolvedTargets) == 0 {
 		d.logger.Debug("no resolved target found, skipping current window update")
 		return
 	}
-
 	currentWindowProcessName := resolvedTargets[0]
-	
 
-	if currentWindowProcessName == registeredCurrentTarget{
+	/* if len(d.sessions.filterCurrentWindowTargetsForSlider(currentSliderID, resolvedTargets)) == 0 {
+		d.logger.Debug("current window is blacklisted or set on another slider")
 		return
-	}
+	} */
 
 	d.sessions.logger.Debug("Current window changed, updating slider target: ", string(currentWindowProcessName))
 
@@ -300,17 +292,21 @@ func onCurrentWindowChange(hwnd win.HWND, d *Deej) {
 		d.sessions.logger.Debug("Stale session map detected on slider move, refreshing")
 		d.sessions.refreshSessions(true)
 	}
- 
+
 	sessions, ok := d.sessions.get(currentWindowProcessName)
+	d.logger.Debug("sessions found: " + fmt.Sprintf("%v", sessions))
 
 	//wait for session refresh to complete, or timeout after 3 attempts
 	if !ok || len(sessions) == 0 {
+		d.logger.Debug("session not ok, waiting for refresh and trying again")
 		for attempt := 0; (!ok || len(sessions) == 0) && attempt < 3; attempt++ {
-		if(ok) {break}
-		//d.sessions.refreshSessions(true)
+			if ok {
+				break
+			}
+			//d.sessions.refreshSessions(true)
 
-		time.Sleep(200 * time.Millisecond)
-		sessions, ok = d.sessions.get(currentWindowProcessName)
+			time.Sleep(200 * time.Millisecond)
+			sessions, ok = d.sessions.get(currentWindowProcessName)
 		}
 		return
 	}
@@ -371,7 +367,7 @@ func oldcurrentWindowUpdater(d *Deej) {
 			}
 
 			currentWindowProcessName := resolvedTargets[0]
-			if currentWindowProcessName == registeredCurrentTarget && currentSliderID == lastCurrentSliderID{
+			if currentWindowProcessName == registeredCurrentTarget && currentSliderID == lastCurrentSliderID {
 				continue
 			}
 
