@@ -98,6 +98,18 @@ func parseButtonCommands(rawValues []string) []buttonCommand {
 			i += 2
 			continue
 		}
+		if isWebHook(trimmed){
+			if i+1 >= len(rawValues) {continue}
+
+			address := strings.TrimSpace(rawValues[i+1])
+
+			commands = append(commands, buttonCommand{
+				Raw: trimmed,
+				Special: specialWebHook,
+				Args:    []string{address},
+			})
+
+		}
 
 		command := newButtonCommand(trimmed)
 		if len(command.Keys) == 0 {
@@ -134,6 +146,7 @@ func newButtonCommand(raw string) buttonCommand {
 
 const (
 	specialAudioDeviceSwitch = "deej.audio_device_switch"
+	specialWebHook = "deej.webhook"
 )
 
 func isAudioDeviceSwitchToken(value string) bool {
@@ -148,6 +161,9 @@ func isAudioDeviceSwitchToken(value string) bool {
 	default:
 		return false
 	}
+}
+func isWebHook(value string) bool{
+	return strings.Contains(value, "deej.webhook")
 }
 
 func virtualKeyForToken(token string) uint16 {

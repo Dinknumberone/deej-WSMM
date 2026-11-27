@@ -1,7 +1,10 @@
 package deej
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -9,6 +12,7 @@ import (
 
 	"github.com/lxn/win"
 	"github.com/shirou/gopsutil/v4/mem"
+	"go.uber.org/zap"
 )
 
 const (
@@ -217,6 +221,11 @@ func handleSpecialButtonCommand(d *Deej, command buttonCommand, stateProvided bo
 
 		// Momentary button: toggle between the two devices on press.
 		return toggleDefaultAudioRenderDeviceByFriendlyNames(d.logger, firstDevice, secondDevice)
+	case specialWebHook:
+		d.logger.Debug("sending webhook")
+		sendWebhookPut(d.logger, command.Args[0], nil)
+		return nil
+
 	default:
 		return nil
 	}
@@ -423,4 +432,40 @@ func computerStatisticUpdater(d *Deej) {
 func (d *Deej) GetMemoryInfo() (*mem.VirtualMemoryStat, error) {
 	return mem.VirtualMemory()
 
+}
+
+func sendWebhookPut(logger *zap.SugaredLogger, url string, payload []byte) {
+	go func() {
+		client := &http.Client{Timeout: 5 * time.Second}
+
+		var body io.Reader
+		if payload != nil {
+			body = bytes.NewReader(payload)
+		}
+
+		req, err := http.NewRequest(http.MethodPut, url, body)
+		if err != nil {
+			logger.Warnw("failed to create webhook request", "url", url, "error", err)
+			return
+		}
+
+		if payload != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+
+		resp, err := client.Do(req)
+		if err != nil {
+			logger.Warnw("webhook request failed", "url", url, "error", err)
+			return
+		}
+		defer resp.Body.Close()
+
+		if resp.Body != nil {
+			io.Copy(io.Discard, resp.Body)
+		}
+
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			logger.Warnw("webhook returned non-2xx", "url", url, "status", resp.Status)
+		}
+	}()
 }
