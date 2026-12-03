@@ -129,11 +129,41 @@ func endpointMatchesFriendlyName(endpoint *wca.IMMDevice, desiredFriendlyName st
 		return false, "", nil
 	}
 
-	var endpointID string
-	if err := endpoint.GetId(&endpointID); err != nil {
+	endpointID, err := getDeviceId(endpoint)
+	if err != nil {
 		return false, "", fmt.Errorf("get endpoint id: %w", err)
 	}
 	return true, endpointID, nil
+}
+
+// getDeviceId calls IMMDevice::GetId directly using uintptr for the returned
+// pointer, avoiding go-wca's uint32 truncation bug on 64-bit Windows.
+func getDeviceId(endpoint *wca.IMMDevice) (string, error) {
+	var strIdPtr uintptr
+	hr, _, _ := syscall.Syscall(
+		endpoint.VTable().GetId,
+		2,
+		uintptr(unsafe.Pointer(endpoint)),
+		uintptr(unsafe.Pointer(&strIdPtr)),
+		0)
+	if hr != 0 {
+		return "", ole.NewError(hr)
+	}
+
+	var us []uint16
+	var i uintptr
+	start := unsafe.Pointer(uintptr(strIdPtr))
+	for {
+		u := *(*uint16)(unsafe.Pointer(uintptr(start) + 2*uintptr(i)))
+		if u == 0 {
+			break
+		}
+		us = append(us, u)
+		i++
+	}
+	id := syscall.UTF16ToString(us)
+	ole.CoTaskMemFree(strIdPtr)
+	return id, nil
 }
 
 func getDefaultRenderEndpointID() (string, error) {
@@ -164,8 +194,8 @@ func getDefaultRenderEndpointID() (string, error) {
 	}
 	defer endpoint.Release()
 
-	var endpointID string
-	if err := endpoint.GetId(&endpointID); err != nil {
+	endpointID, err := getDeviceId(endpoint)
+	if err != nil {
 		return "", fmt.Errorf("get default endpoint id: %w", err)
 	}
 	return endpointID, nil
@@ -237,10 +267,21 @@ func setDefaultEndpointAllRoles(endpointID string) error {
 }
 
 func createPolicyConfig() (*ole.IUnknown, uintptr, error) {
-	tryIIDs := []*ole.GUID{iidPolicyConfig, iidPolicyConfigVista, iidPolicyConfigUnknown}
+	// IPolicyConfig has two variants with different vtable layouts.
+	// The CLSID and IID must correspond one-to-one; mixing them fails.
+	// SetDefaultEndpoint is at vtable index 13 for IPolicyConfig and 12 for IPolicyConfigVista.
+	type iidIndex struct {
+		iid  *ole.GUID
+		idx  int
+	}
+	tryPairs := []iidIndex{
+		{iidPolicyConfig, 13},
+		{iidPolicyConfigVista, 12},
+		{iidPolicyConfigUnknown, 13},
+	}
 
-	for _, iid := range tryIIDs {
-		unknown, err := ole.CreateInstance(clsidPolicyConfigClient, iid)
+	for _, pair := range tryPairs {
+		unknown, err := ole.CreateInstance(clsidPolicyConfigClient, pair.iid)
 		if err != nil {
 			continue
 		}
@@ -252,10 +293,9 @@ func createPolicyConfig() (*ole.IUnknown, uintptr, error) {
 			continue
 		}
 
-		// SetDefaultEndpoint is at vtable index 12 for the commonly used PolicyConfig variants.
-		// Guard against a nil proc pointer to avoid crashing on syscall.
-		vtbl := (*[13]uintptr)(unsafe.Pointer(unknown.RawVTable))
-		setDefaultEndpoint := vtbl[12]
+		// Allocate enough entries for the highest index we probe (13 → 14 slots).
+		vtbl := (*[14]uintptr)(unsafe.Pointer(unknown.RawVTable))
+		setDefaultEndpoint := vtbl[pair.idx]
 		if setDefaultEndpoint == 0 {
 			unknown.Release()
 			continue

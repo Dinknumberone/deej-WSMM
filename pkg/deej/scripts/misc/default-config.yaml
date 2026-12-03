@@ -31,6 +31,18 @@ button_mapping:
 #  7:
 #  8:
 
+# --Special commands--
+# deej.audio_device_switch will toggle(button) or set(switch) the audio output between 2 provided
+# audio devices are given in friendly name (the ones you see when changing audio in the bottom right)
+#0:
+#    - deej.audio_device_switch
+#    - Speakers (Focusrite USB Audio)
+#    - Headphones (High defention audio device)
+#
+# deej.weebhook send the url provided next a simple put request
+# - deej.webhook
+# - http://google.com/webhook_url
+
 
 #blacklists appliactions from the deej.current slider. explorer.exe prevents the alt+tab menu from affecting the slider.
 current_blacklist: [explorer.exe]
